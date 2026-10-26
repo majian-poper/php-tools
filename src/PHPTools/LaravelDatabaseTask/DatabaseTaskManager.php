@@ -4,11 +4,7 @@ namespace PHPTools\LaravelDatabaseTask;
 
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
-use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
-use PHPTools\LaravelDatabaseTask\Inputs\FileInput;
-use Spatie\MediaLibrary\Support\RemoteFile;
 
 class DatabaseTaskManager
 {
@@ -25,13 +21,83 @@ class DatabaseTaskManager
     }
 
     /**
-     * @template T of Model
-     * @param class-string<T> $modelClass
-     * @return class-string<T>
+     * @return class-string<Models\DatabaseTaskClass>
      */
-    public function resolveModelClass(string $modelClass): string
+    public function taskClassModel(): string
     {
-        if (! (\class_exists($modelClass) && \is_subclass_of($modelClass, Model::class, true))) {
+        return $this->resolveModelClass(Models\DatabaseTaskClass::class);
+    }
+
+    /**
+     * @return class-string<Models\DatabaseTaskFile>
+     */
+    public function fileModel(): string
+    {
+        return $this->resolveModelClass(Models\DatabaseTaskFile::class);
+    }
+
+    /**
+     * @return class-string<Models\DatabaseTask>
+     */
+    public function taskModel(): string
+    {
+        return $this->resolveModelClass(Models\DatabaseTask::class);
+    }
+
+    /**
+     * @return class-string<Models\DatabaseTaskInput>
+     */
+    public function inputModel(): string
+    {
+        return $this->resolveModelClass(Models\DatabaseTaskInput::class);
+    }
+
+    /**
+     * @return class-string<Models\DatabaseTaskOutput>
+     */
+    public function outputModel(): string
+    {
+        return $this->resolveModelClass(Models\DatabaseTaskOutput::class);
+    }
+
+    /**
+     * @return class-string<Models\DatabaseTaskValidationResult>
+     */
+    public function validationResultModel(): string
+    {
+        return $this->resolveModelClass(Models\DatabaseTaskValidationResult::class);
+    }
+
+    public function toTask(string $taskClass): Contracts\TaskInterface
+    {
+        return $this->resolveContractInstance($taskClass, Contracts\TaskInterface::class);
+    }
+
+    public function toInput(string $inputClass): Contracts\InputInterface
+    {
+        return $this->resolveContractInstance($inputClass, Contracts\InputInterface::class);
+    }
+
+    public function toOutput(string $outputClass): Contracts\OutputInterface
+    {
+        return $this->resolveContractInstance($outputClass, Contracts\OutputInterface::class);
+    }
+
+    public function toValidationResult(string $validationResultClass): Contracts\ValidationResultInterface
+    {
+        return $this->resolveContractInstance($validationResultClass, Contracts\ValidationResultInterface::class);
+    }
+
+    /**
+     * @param class-string<Model> $modelClass
+     *
+     * @return class-string<Model>
+     *
+     * @throws \InvalidArgumentException if the model class does not exist or is not a subclass of Model
+     */
+    protected function resolveModelClass(string $modelClass): string
+    {
+        if (! (\class_exists($modelClass) && \is_subclass_of($modelClass, Model::class))) {
             throw new \InvalidArgumentException("Model class {$modelClass} does not exist.");
         }
 
@@ -47,113 +113,23 @@ class DatabaseTaskManager
     }
 
     /**
-     * @template T of Model
-     * @param class-string<T> $modelClass
-     * @param array $attributes
+     * @template T of object
+     *
+     * @param class-string<T> $classString
+     * @param class-string $interface
+     *
      * @return T
+     *
+     * @throws \RuntimeException if the class does not exist or does not implement the interface
      */
-    public function resolveModel(string $modelClass, array $attributes = []): Model
+    protected function resolveContractInstance(string $classString, string $interface): object
     {
-        return new ($this->resolveModelClass($modelClass))($attributes);
-    }
-
-    public function arrayToInput(array $data, int $batchOrder = 0): ?Contracts\InputInterface
-    {
-        if (! Arr::has($data, ['input_class', 'input_value', 'is_excluded'])) {
-            return null;
+        if (! \class_exists($classString) || ! \is_subclass_of($classString, $interface)) {
+            throw new \RuntimeException(
+                __('database-task::tasks.errors.class_not_found', ['class' => $classString])
+            );
         }
 
-        $inputClass = $data['input_class'];
-
-        if (! (\class_exists($inputClass) && \is_subclass_of($inputClass, Contracts\InputInterface::class, true))) {
-            return null;
-        }
-
-        /*
-        * input_value 可能是以下类型：
-        * AsQuery         => string                   e.g. "SELECT * FROM users"
-        * AsNumber        => float                    e.g. 123.0
-        *  |- multiple    => int string with comma    e.g. "1,2,3"
-        * AsBoolean       => bool                     e.g. true | false
-        * AsSelect        => array<string | int>      e.g. ["foo", "bar"] | [1, 2, 3]
-        * AsDateTime      => string                   e.g. "2023-01-01 00:00:00" | "2023-01-01"
-        * AsFile          => TemporaryUploadedFile
-        */
-
-        $value = $data['input_value'];
-
-        if (blank($value)) {
-            return null;
-        }
-
-        /** @var FileInput | Contracts\InputInterface $input */
-        $input = app($inputClass);
-
-        if (\method_exists($input, 'value')) {
-            $input->value($value);
-        }
-
-        if (\method_exists($input, 'excluded')) {
-            $input->excluded($data['is_excluded'] ?? false);
-        }
-
-        if ($input instanceof Contracts\BatchableInput && \method_exists($input, 'batchOrder')) {
-            $input->batchOrder($batchOrder);
-        }
-
-        return $input;
-    }
-
-    public function arrayToInputModel(array $data, int $batchOrder = 0, ?Models\DatabaseTask $databaseTask = null): ?Models\DatabaseTaskInput
-    {
-        $input = $this->arrayToInput($data, $batchOrder);
-
-        return \is_null($input) ? null : $this->toInputModel($input, $databaseTask);
-    }
-
-    public function toInputModel(Contracts\InputInterface $input, ?Models\DatabaseTask $databaseTask = null): Models\DatabaseTaskInput
-    {
-        return $this->resolveModelClass(Models\DatabaseTaskInput::class)::fromInput($input, $databaseTask);
-    }
-
-    public function toOutputModel(Contracts\OutputInterface $output, ?Models\DatabaseTask $databaseTask = null): Models\DatabaseTaskOutput
-    {
-        return $this->resolveModelClass(Models\DatabaseTaskOutput::class)::fromOutput($output, $databaseTask);
-    }
-
-    public function livewireUploadedFileToRemoteFile(TemporaryUploadedFile $uploadedFile): RemoteFile
-    {
-        $invader = invade($uploadedFile);
-
-        return new RemoteFile($invader->__get('path'), $invader->__get('disk'));
-    }
-
-    public function valueIsFile(mixed $value): bool
-    {
-        if ($value instanceof TemporaryUploadedFile) {
-            return true;
-        }
-
-        if ($value instanceof \SplFileObject && $value->isReadable()) {
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
-     * @param null | bool | int | string | \DateTime | TemporaryUploadedFile | \SplFileObject | iterable $value
-     */
-    public function valueToString(mixed $value): string
-    {
-        return match (true) {
-            $value instanceof \DateTimeInterface => $value->format('Y-m-d H:i:s'),
-            $this->valueIsFile($value) => '',
-            \is_null($value) => '',
-            \is_string($value), \is_numeric($value) => (string) $value,
-            \is_bool($value) => $value ? '1' : '0',
-            \is_iterable($value) => \implode(',', \iterator_to_array($value)),
-            default => throw new \InvalidArgumentException('Unsupported value type.'),
-        };
+        return app($classString);
     }
 }

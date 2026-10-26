@@ -5,10 +5,10 @@ namespace PHPTools\LaravelDatabaseTask\Outputs;
 use PHPTools\LaravelDatabaseTask\Concerns;
 use PHPTools\LaravelDatabaseTask\Contracts;
 
-class TextOutput implements Contracts\BatchableOutput
+class TextOutput implements Contracts\OutputInterface
 {
     use Concerns\HasValue {
-        getValue as protected baseGetValue;
+        getValue as protected rawGetValue;
     }
     use Concerns\InteractsWithBatchable;
     use Concerns\Output\HasExpires;
@@ -22,7 +22,7 @@ class TextOutput implements Contracts\BatchableOutput
 
     public function getValue(): string
     {
-        $value = $this->baseGetValue();
+        $value = $this->rawGetValue();
 
         if (\is_scalar($value) || $value instanceof \Stringable) {
             return (string) $value;

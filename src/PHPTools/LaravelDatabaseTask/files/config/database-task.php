@@ -16,8 +16,13 @@ return [
 
     'queue' => [
         'timeout' => 60,
-        'delay' => 3,
         'tries' => 3,
+        'delay' => 5,
+    ],
+
+    'command' => [
+        'lock_ttl' => 60,
+        'delay' => 5,
     ],
 
 ];

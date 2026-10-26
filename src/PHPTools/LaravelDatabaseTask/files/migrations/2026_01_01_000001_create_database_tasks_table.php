@@ -28,23 +28,32 @@ return new class extends Migration
         Schema::create('database_task_inputs', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('database_task_id')->index();
-            $table->string('input_class')->index();
+            $table->unsignedInteger('batch_order')->default(0)->index();
+            $table->string('input_class');
             $table->text('input_value');
             $table->boolean('is_file')->default(false);
             $table->boolean('is_excluded')->default(false);
-            $table->unsignedInteger('batch_order')->default(0)->index();
-            $table->timestamp('validated_at')->nullable();
             $table->timestamps();
         });
 
         Schema::create('database_task_outputs', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('database_task_id')->index();
-            $table->string('output_class')->index();
+            $table->unsignedInteger('batch_order')->default(0)->index();
+            $table->string('output_class');
             $table->text('output_value');
             $table->boolean('is_file')->default(false);
-            $table->unsignedInteger('batch_order')->default(0)->index();
             $table->timestamp('expires_at')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('database_task_validation_results', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('database_task_id')->index();
+            $table->unsignedInteger('batch_order')->default(0)->index();
+            $table->string('result_class');
+            $table->jsonb('result_value');
+            $table->timestamp('validated_at')->nullable();
             $table->timestamps();
         });
     }
@@ -54,6 +63,8 @@ return new class extends Migration
      */
     public function down(): void
     {
+        Schema::dropIfExists('database_task_validation_results');
+
         Schema::dropIfExists('database_task_outputs');
 
         Schema::dropIfExists('database_task_inputs');

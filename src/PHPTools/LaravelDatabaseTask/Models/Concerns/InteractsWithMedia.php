@@ -16,7 +16,7 @@ trait InteractsWithMedia
 
     public function getMediaModel(): string
     {
-        return DatabaseTaskFacade::resolveModelClass(DatabaseTaskFile::class);
+        return DatabaseTaskFacade::fileModel();
     }
 
     public function file(): MorphOne

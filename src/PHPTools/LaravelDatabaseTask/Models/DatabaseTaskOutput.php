@@ -3,13 +3,10 @@
 namespace PHPTools\LaravelDatabaseTask\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 use PHPTools\LaravelDatabaseTask\Contracts;
 use PHPTools\LaravelDatabaseTask\Facades\DatabaseTaskFacade;
-use PHPTools\LaravelDatabaseTask\Outputs\FileOutput;
-use PHPTools\LaravelDatabaseTask\Outputs\NullOutput;
-use PHPTools\LaravelDatabaseTask\Outputs\TextOutput;
+use PHPTools\LaravelDatabaseTask\Outputs;
 use Spatie\MediaLibrary\HasMedia;
 
 /**
@@ -20,69 +17,48 @@ use Spatie\MediaLibrary\HasMedia;
  * @property int $batch_order
  * @property \Carbon\CarbonImmutable | null $expires_at
  *
+ * @property-read bool $attr_is_file
+ *
  * @property-read DatabaseTask $task
  */
 class DatabaseTaskOutput extends Model implements HasMedia
 {
+    use Concerns\BelongsToTask;
     use Concerns\InteractsWithMedia;
 
     protected $casts = [
         'database_task_id' => 'int',
+        'batch_order' => 'int',
         'output_class' => 'string',
         'output_value' => 'string',
         'is_file' => 'bool',
-        'batch_order' => 'int',
-        'expires_at' => 'datetime',
+        'expires_at' => 'immutable_datetime',
     ];
 
     protected $fillable = [
         'database_task_id',
+        'batch_order',
         'output_class',
         'output_value',
         'is_file',
-        'batch_order',
         'expires_at',
     ];
 
     protected ?Contracts\OutputInterface $outputInstance = null;
 
-    protected ?\SplFileObject $cachedFile = null;
-
     public static function booted(): void
     {
-        static::created(
-            static function (self $model): void {
-                if (! $model->is_file) {
-                    return;
-                }
-
-                if (! DatabaseTaskFacade::valueIsFile($model->cachedFile)) {
-                    return;
-                }
-
-                $model->addMedia($model->cachedFile->getRealPath())
-                    ->setFileName(Str::uuid()->toString() . '.' . $model->cachedFile->getExtension())
-                    ->toMediaCollection();
-            }
-        );
+        static::created(static fn(self $model) => $model->saveCachedFile());
     }
 
     public static function fromOutput(Contracts\OutputInterface $output, ?DatabaseTask $databaseTask = null): static
     {
-        $value = $output->getValue();
-        $isFile = DatabaseTaskFacade::valueIsFile($value);
-        $batchOrder = $output instanceof Contracts\BatchableOutput ? $output->getBatchOrder() : 0;
-
-        if ($isFile && $value->getSize() === 0) {
-            return static::fromOutput(NullOutput::create()->batchOrder($batchOrder), $databaseTask);
-        }
-
         $model = static::query()->make(
             [
+                'batch_order' => $output->getBatchOrder(),
                 'output_class' => \get_class($output),
-                'output_value' => DatabaseTaskFacade::valueToString($value),
-                'is_file' => $isFile,
-                'batch_order' => $batchOrder,
+                'output_value' => (string) $output,
+                'is_file' => $output instanceof Outputs\FileOutput,
                 'expires_at' => $output->getExpiresAt(),
             ]
         );
@@ -92,7 +68,6 @@ class DatabaseTaskOutput extends Model implements HasMedia
         }
 
         $model->outputInstance = $output;
-        $model->cachedFile = $isFile ? $value : null;
 
         return $model;
     }
@@ -103,24 +78,20 @@ class DatabaseTaskOutput extends Model implements HasMedia
             return $this->outputInstance;
         }
 
-        $isFile = \is_a($this->output_class, FileOutput::class, true) && $this->is_file && $this->file;
+        $isFile = $this->attr_is_file && $this->file;
 
-        /** @var FileOutput | TextOutput | NullOutput $output */
-        $output = app($this->output_class);
+        /** @var Contracts\OutputInterface | Outputs\FileOutput $outputInstance */
+        $outputInstance = DatabaseTaskFacade::toOutput($this->output_class)
+            ->expiresAt($this->expires_at)
+            ->batchOrder($this->batch_order);
 
-        if (\method_exists($output, 'value')) {
-            $output->value($isFile ? fn() => $this->file->stream() : $this->output_value);
+        if ($isFile) {
+            $outputInstance->value(fn() => $this->file->stream())->filename($this->file->client_original_name);
+        } else {
+            $outputInstance->value($this->output_value);
         }
 
-        if (\method_exists($output, 'expiresAt') && isset($this->expires_at)) {
-            $output->expiresAt($this->expires_at);
-        }
-
-        if ($output instanceof Contracts\BatchableOutput && \method_exists($output, 'batchOrder')) {
-            $output->batchOrder($this->batch_order);
-        }
-
-        return $this->outputInstance = $output;
+        return $this->outputInstance = $outputInstance;
     }
 
     // --- Expiration Management ---
@@ -135,10 +106,35 @@ class DatabaseTaskOutput extends Model implements HasMedia
         return ! $this->isExpired();
     }
 
-    // --- Relationships ---
+    // --- Attributes ---
 
-    public function task(): BelongsTo
+    protected function getAttrIsFileAttribute(): bool
     {
-        return $this->belongsTo(DatabaseTaskFacade::resolveModelClass(DatabaseTask::class), 'database_task_id');
+        return \is_a($this->output_class, Outputs\FileOutput::class, true) && $this->is_file;
+    }
+
+    // --- Methods ---
+
+    protected function saveCachedFile(): void
+    {
+        if (! $this->outputInstance instanceof Outputs\FileOutput) {
+            return;
+        }
+
+        if (! ($this->exists && $this->attr_is_file)) {
+            return;
+        }
+
+        $file = $this->outputInstance->getValue();
+        $filename = $this->outputInstance->getFilename();
+
+        $name = \pathinfo($filename, \PATHINFO_FILENAME);
+        $extension = \pathinfo($filename, \PATHINFO_EXTENSION);
+
+        $filename = Str::isUuid($name)
+            ? $filename
+            : \sprintf('%s%s', Str::uuid()->toString(), filled($extension) ? ".{$extension}" : '');
+
+        $this->addMedia($file->getRealPath())->setName($name)->setFileName($filename)->toMediaCollection();
     }
 }

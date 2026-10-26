@@ -7,13 +7,7 @@ return [
     'inputs' => [],
 
     'input_types' => [
-        'is_file' => 'Upload file',
         'is_excluded' => 'Excluded',
-
-        'query' => [
-            'placeholder' => 'e.g., SELECT * FROM users where id = 42;',
-            'help_text' => 'Please enter the SQL query to execute.',
-        ],
 
         'number' => [
             'placeholder' => 'e.g., 42',
@@ -21,9 +15,6 @@ return [
 
             'placeholder_multiple' => 'e.g., 12,234,3456',
             'help_text_multiple' => 'Please enter numbers separated by commas (,).',
-
-            'placeholder_file' => 'Please select a file.',
-            'help_text_file' => 'Please upload a CSV file containing the ":label" column (numbers).',
         ],
 
         'select' => [
@@ -54,17 +45,12 @@ return [
     ],
 
     'errors' => [
-        'task_class_not_found' => 'Task type [:task_class] not found.',
-        'task_status_update_failed' => 'Failed to update task status.',
-        'task_not_batchable' => 'Task is not batchable.',
-        'task_not_validatable' => 'Task is not validatable.',
-        'task_validate_failed' => 'Task validation failed.',
-        'task_rejected' => 'Task was rejected.',
-        'no_batchable_inputs' => 'No batchable inputs found.',
-        'output_not_batchable' => 'Output is not batchable.',
-        'merge_batchable_outputs_failed' => 'Failed to merge batchable outputs.',
-        'output_should_not_be_batchable' => 'Output should not be batchable.',
-        'no_data' => 'No data found for the task.',
+        'class_not_found' => 'Class [:class] was not found or does not implement the required interface.',
+        'task_batchable_inputs_not_found' => 'No batchable inputs were found for the task.',
+        'task_status_transition_failed' => 'Unable to transition the task to status [:status].',
+        'task_result_save_failed' => 'Failed to save task validation results.',
+        'task_output_save_failed' => 'Failed to save task output.',
+        'task_validation_failed' => 'Task did not pass validation.',
     ],
 
 ];

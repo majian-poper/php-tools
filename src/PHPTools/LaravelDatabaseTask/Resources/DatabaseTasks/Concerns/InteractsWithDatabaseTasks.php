@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Facades\Auth;
 use PHPTools\LaravelDatabaseTask\DatabaseTaskPlugin;
 use PHPTools\LaravelDatabaseTask\Facades\DatabaseTaskFacade;
-use PHPTools\LaravelDatabaseTask\Models\DatabaseTask;
 use PHPTools\LaravelDatabaseTask\Resources\DatabaseTasks\Pages;
+use PHPTools\LaravelDatabaseTask\Resources\DatabaseTasks\RelationManagers;
 use PHPTools\LaravelDatabaseTask\Resources\DatabaseTasks\Tables;
 
 trait InteractsWithDatabaseTasks
@@ -32,7 +32,7 @@ trait InteractsWithDatabaseTasks
 
     public static function getModel(): string
     {
-        return DatabaseTaskFacade::resolveModelClass(DatabaseTask::class);
+        return DatabaseTaskFacade::taskModel();
     }
 
     public static function getModelLabel(): string
@@ -54,6 +54,13 @@ trait InteractsWithDatabaseTasks
         return DatabaseTaskPlugin::get()->configTable(
             Tables\DatabaseTasksTable::configure($table)
         );
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            RelationManagers\ValidationResultsRelationManager::class,
+        ];
     }
 
     public static function getPages(): array

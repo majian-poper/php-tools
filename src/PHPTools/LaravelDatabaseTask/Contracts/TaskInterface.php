@@ -10,6 +10,8 @@ interface TaskInterface
 
     public function getTitle(): string;
 
+    public function showOutputs(): bool;
+
     public function preview(InputInterface ...$inputs): Htmlable;
 
     public function run(InputInterface ...$inputs): OutputInterface;

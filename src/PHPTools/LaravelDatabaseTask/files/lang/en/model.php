@@ -38,9 +38,15 @@ return [
     ],
 
     'database_task_output' => [
-        'label' => 'Task output',
         'output_value' => 'Output value',
         'expires_at' => 'Expires at',
+    ],
+
+    'database_task_validation_result' => [
+        'label' => 'Validation failed data',
+        'batch_order' => 'No.',
+        'result_value' => 'Result',
+        'validated_at' => 'Validated at',
     ],
 
     'database_task_class' => [

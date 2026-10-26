@@ -7,9 +7,10 @@ use PHPTools\LaravelDatabaseTask\Contracts;
 use Sushi\Sushi;
 
 /**
+ * @template T of Contracts\TaskInterface
  * @property string $md5
  * @property string $title
- * @property string $task_class
+ * @property class-string<T> $task_class
  */
 class DatabaseTaskClass extends Model
 {
@@ -20,11 +21,7 @@ class DatabaseTaskClass extends Model
         return collect(config('database-task.tasks.classes', []))
             ->map(
                 static function (string $taskClass): ?array {
-                    if (! \class_exists($taskClass)) {
-                        return null;
-                    }
-
-                    if (! \is_subclass_of($taskClass, Contracts\TaskInterface::class)) {
+                    if (! \class_exists($taskClass) || ! \is_subclass_of($taskClass, Contracts\TaskInterface::class)) {
                         return null;
                     }
 

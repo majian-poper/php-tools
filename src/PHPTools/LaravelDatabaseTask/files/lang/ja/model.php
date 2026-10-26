@@ -38,9 +38,15 @@ return [
     ],
 
     'database_task_output' => [
-        'label' => 'タスク出力結果',
         'output_value' => '出力内容',
         'expires_at' => '有効期限',
+    ],
+
+    'database_task_validation_result' => [
+        'label' => '検証失敗データ',
+        'batch_order' => 'No.',
+        'result_value' => '結果',
+        'validated_at' => '検証日時',
     ],
 
     'database_task_class' => [

@@ -2,7 +2,9 @@
 
 namespace PHPTools\LaravelDatabaseTask\Contracts;
 
-interface BatchableOutput extends OutputInterface
+interface Batchable
 {
     public function getBatchOrder(): int;
+
+    public function batchOrder(int $order): static;
 }

@@ -20,7 +20,6 @@ return [
     ],
 
     'input_type' => [
-        'QUERY' => 'Query',
         'NUMBER' => 'Number',
         'SELECT' => 'Select',
         'DATETIME' => 'Datetime',

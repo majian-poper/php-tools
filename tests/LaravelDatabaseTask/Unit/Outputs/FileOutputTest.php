@@ -11,7 +11,7 @@ test('a file output proxies file methods and exposes its stream', function (): v
     $output->fputcsv(['id', 'name'], ',', '"', '\\', "\n");
     $output->fputcsv([1, 'Ada'], ',', '"', '\\', "\n");
 
-    $stream = $output->getStream();
+    $stream = $output->getOriginalStream();
     $contents = stream_get_contents($stream);
     fclose($stream);
 

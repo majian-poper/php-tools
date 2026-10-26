@@ -20,7 +20,6 @@ return [
     ],
 
     'input_type' => [
-        'QUERY' => 'クエリ',
         'NUMBER' => '数字',
         'SELECT' => '選択',
         'DATETIME' => '日時',

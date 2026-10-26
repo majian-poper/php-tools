@@ -11,7 +11,7 @@ trait InteractsWithBatchable
         return $this->batchOrder;
     }
 
-    public function batchOrder(int $batchOrder): self
+    public function batchOrder(int $batchOrder): static
     {
         if ($batchOrder < 0) {
             throw new \InvalidArgumentException('Batch order must be a non-negative integer.');

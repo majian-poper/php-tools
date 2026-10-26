@@ -21,7 +21,7 @@ class DatabaseTaskClassResource extends Resource
 
     public static function getModel(): string
     {
-        return DatabaseTaskFacade::resolveModelClass(DatabaseTaskClass::class);
+        return DatabaseTaskFacade::taskClassModel();
     }
 
     public static function getModelLabel(): string

@@ -3,7 +3,6 @@
 namespace PHPTools\LaravelDatabaseTask\Resources\DatabaseTasks\Schemas;
 
 use Filament\Forms;
-use Filament\Forms\Components\CodeEditor\Enums\Language;
 use Filament\Schemas;
 use Filament\Schemas\Components\Utilities;
 use Illuminate\Support\Str;
@@ -71,12 +70,12 @@ class DatabaseTaskForm
 
                         return [];
                     }
-                )
+                ),
         ];
     }
 
     /**
-     * @param Input $input
+     * @param  Input  $input
      */
     protected static function makeFieldsetFor(InputInterface $input): Schemas\Components\Fieldset
     {
@@ -94,14 +93,13 @@ class DatabaseTaskForm
     }
 
     /**
-     * @param Input $input
+     * @param  Input  $input
      */
     protected static function makeInputValueField(InputInterface $input): Forms\Components\Field
     {
         $inputType = $input->getType();
 
         $field = match ($inputType) {
-            InputType::QUERY => Forms\Components\CodeEditor::make('input_value')->language(Language::Sql), // TODO: v3 compatibility?
             InputType::NUMBER => static::makeNumberField($input),
             InputType::SELECT => static::makeSelectField($input),
             InputType::DATETIME => static::makeDatetimeField($input),
@@ -119,7 +117,7 @@ class DatabaseTaskForm
 
         if ($input->isRequired()) {
             $field->required();
-        } else if (filled($requiredWithoutAll = $input->requiredWithoutAllFields())) {
+        } elseif (filled($requiredWithoutAll = $input->requiredWithoutAllFields())) {
             // 多个字段必填其中一个, 例如 corporation_id 与 school_id 二选一必填
             $requiredWithoutAllFields = collect($requiredWithoutAll)
                 ->map(static fn(string $name): string => "data.inputs.{$name}.input_value")
@@ -132,7 +130,7 @@ class DatabaseTaskForm
     }
 
     /**
-     * @param InputInterface | AsNumber $input
+     * @param  InputInterface | AsNumber  $input
      */
     protected static function makeNumberField(InputInterface $input): Forms\Components\Field
     {
@@ -142,7 +140,7 @@ class DatabaseTaskForm
     }
 
     /**
-     * @param InputInterface | AsSelect $input
+     * @param  InputInterface | AsSelect  $input
      */
     protected static function makeSelectField(InputInterface $input): Forms\Components\Field
     {
@@ -153,7 +151,7 @@ class DatabaseTaskForm
     }
 
     /**
-     * @param InputInterface | AsDateTime $input
+     * @param  InputInterface | AsDateTime  $input
      */
     protected static function makeDatetimeField(InputInterface $input): Forms\Components\Field
     {
@@ -164,7 +162,7 @@ class DatabaseTaskForm
     }
 
     /**
-     * @param InputInterface | AsFile $input
+     * @param  InputInterface | AsFile  $input
      */
     protected static function makeFileField(InputInterface $input): Forms\Components\Field
     {
@@ -177,7 +175,8 @@ class DatabaseTaskForm
 
     /**
      * TODO: 支持可排除字段
-     * @param Input $input
+     *
+     * @param  Input  $input
      */
     protected static function makeIsExcludedField(InputInterface $input): Forms\Components\Field
     {

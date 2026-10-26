@@ -7,13 +7,7 @@ return [
     'inputs' => [],
 
     'input_types' => [
-        'is_file' => 'ファイルをアップロードする',
         'is_excluded' => '対象外になる',
-
-        'query' => [
-            'placeholder' => '例: SELECT * FROM users where id = 42;',
-            'help_text' => '実行する SQL クエリを入力してください。',
-        ],
 
         'number' => [
             'placeholder' => '例: 42',
@@ -21,9 +15,6 @@ return [
 
             'placeholder_multiple' => '例: 12,234,3456',
             'help_text_multiple' => '半角数字をカンマ（,）区切りで入力してください。',
-
-            'placeholder_file' => 'ファイルを選択してください。',
-            'help_text_file' => '「:label」カラム（半角数字）が含まれるCSVファイルをアップロードしてください。',
         ],
 
         'select' => [
@@ -54,17 +45,12 @@ return [
     ],
 
     'errors' => [
-        'task_class_not_found' => 'タスクタイプが見つかりませんでした。',
-        'task_status_update_failed' => 'タスクステータスの更新に失敗しました。',
-        'task_not_batchable' => 'タスクはバッチ処理不可です。',
-        'task_not_validatable' => 'タスクは検証不可です。',
-        'task_validate_failed' => 'タスクの検証に失敗しました。',
-        'task_rejected' => 'タスクは拒否されました。',
-        'no_batchable_inputs' => 'バッチ処理可能な入力が見つかりませんでした。',
-        'output_not_batchable' => '出力データはバッチ処理できません。',
-        'merge_batchable_outputs_failed' => '出力データのマージ操作が失敗しました。',
-        'output_should_not_be_batchable' => '出力データはバッチ処理に適していません。',
-        'no_data' => '該当するデータがありませんでした。',
+        'class_not_found' => 'クラス「:class」が見つからないか、必要なインターフェースを実装していません。',
+        'task_batchable_inputs_not_found' => 'タスクのバッチ入力が見つかりません。',
+        'task_status_transition_failed' => 'タスクのステータスを「:status」に変更できませんでした。',
+        'task_result_save_failed' => 'タスクの検証結果を保存できませんでした。',
+        'task_output_save_failed' => 'タスクの出力を保存できませんでした。',
+        'task_validation_failed' => 'タスクは検証を通過できませんでした。',
     ],
 
 ];

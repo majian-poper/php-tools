@@ -21,6 +21,11 @@ function temporaryUploadedFileWithContents(string $contents): TemporaryUploadedF
     {
         public function __construct(private readonly string $contents) {}
 
+        public function getClientOriginalName(): string
+        {
+            return 'test.txt';
+        }
+
         public function readStream()
         {
             return fileInputStream($this->contents);
@@ -30,7 +35,7 @@ function temporaryUploadedFileWithContents(string $contents): TemporaryUploadedF
 
 test('a file input materializes and caches a stream', function (): void {
     $input = new FileInput;
-    $input->value(fileInputStream('input contents'));
+    $input->value(fn() => fileInputStream('input contents'));
 
     $file = $input->getValue();
 
@@ -50,6 +55,6 @@ test('a file input materializes a temporary uploaded file', function (): void {
         ->and($file->fread(100))->toBe('uploaded contents');
 });
 
-test('an empty file input returns null', function (): void {
-    expect((new FileInput)->getValue())->toBeNull();
-});
+test('an empty file input cannot be materialized', function (): void {
+    (new FileInput)->getValue();
+})->throws(RuntimeException::class, 'Failed to create temporary file from stream.');

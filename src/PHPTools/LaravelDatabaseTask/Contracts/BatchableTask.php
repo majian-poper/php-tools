@@ -2,12 +2,12 @@
 
 namespace PHPTools\LaravelDatabaseTask\Contracts;
 
-interface BatchableTask extends TaskInterface
+interface BatchableTask
 {
     /**
-     * @return iterable<BatchableInput>
+     * @return iterable<InputInterface>
      */
     public function getBatchableInputs(InputInterface ...$inputs): iterable;
 
-    public function mergeBatchableOutputs(BatchableOutput ...$outputs): OutputInterface;
+    public function mergeBatchableOutputs(OutputInterface ...$outputs): OutputInterface;
 }

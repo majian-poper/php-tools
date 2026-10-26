@@ -4,6 +4,7 @@ namespace PHPTools\LaravelDatabaseTask\Concerns\Input;
 
 use Illuminate\Support\Traits\Conditionable;
 use PHPTools\LaravelDatabaseTask\Concerns\HasFileValue;
+use PHPTools\LaravelDatabaseTask\Concerns\InteractsWithBatchable;
 use PHPTools\LaravelDatabaseTask\Enums\InputType;
 
 trait AsFile
@@ -13,6 +14,7 @@ trait AsFile
     use HasNaming;
     use HasType;
     use HasValidation;
+    use InteractsWithBatchable;
 
     public function getType(): InputType
     {

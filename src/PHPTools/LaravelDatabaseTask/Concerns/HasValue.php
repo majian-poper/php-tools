@@ -3,6 +3,7 @@
 namespace PHPTools\LaravelDatabaseTask\Concerns;
 
 use Filament\Support\Concerns\EvaluatesClosures;
+use PHPTools\LaravelDatabaseTask\Helper;
 
 trait HasValue
 {
@@ -15,17 +16,22 @@ trait HasValue
      * asBoolean     => bool
      * asDatetime    => \DateTimeInterface
      * asFile        => \SplFileObject
-     * asNumber      => int / iterable<int>
+     * asNumber      => int / array<int>
      * asQuery       => string
-     * asSelect      => iterable<int | string>
+     * asSelect      => array<int | string>
      *
      * Ouput :
+     * ArrayOutput   => array
      * FileOuput     => \SplFileObject
+     * NullOutput    => null
      * TextOutput    => string
      *
-     * @return null | bool | int | string | iterable | \DateTimeInterface | \SplFileObject
+     * ValidationResult :
+     * NormalResult  => array
+     *
+     * @return null | bool | int | string | array | \DateTimeInterface | \SplFileObject
      */
-    public function getValue(): mixed
+    public function getValue(): null | bool | int | string | array | \DateTimeInterface | \SplFileObject
     {
         return $this->evaluate($this->value);
     }
@@ -39,5 +45,10 @@ trait HasValue
         $this->value = $value;
 
         return $this;
+    }
+
+    public function __toString(): string
+    {
+        return Helper::valueToString($this->getValue());
     }
 }

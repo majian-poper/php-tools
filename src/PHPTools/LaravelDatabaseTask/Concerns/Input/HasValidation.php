@@ -14,7 +14,7 @@ trait HasValidation
 
     protected array | \Closure $extraInputAttributes = [];
 
-    public function required(bool | \Closure $condition = true): self
+    public function required(bool | \Closure $condition = true): static
     {
         $this->required = $condition;
 
@@ -26,7 +26,7 @@ trait HasValidation
         return (bool) $this->evaluate($this->required);
     }
 
-    public function requiredWithoutAll(array | \Closure $fields): self
+    public function requiredWithoutAll(array | \Closure $fields): static
     {
         $this->requiredWithoutAll = $fields;
 
@@ -38,7 +38,7 @@ trait HasValidation
         return (array) $this->evaluate($this->requiredWithoutAll);
     }
 
-    public function extraInputAttributes(array | \Closure $extraInputAttributes): self
+    public function extraInputAttributes(array | \Closure $extraInputAttributes): static
     {
         $this->extraInputAttributes = $extraInputAttributes;
 

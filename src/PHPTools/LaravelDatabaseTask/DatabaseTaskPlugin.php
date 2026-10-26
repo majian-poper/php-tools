@@ -51,11 +51,10 @@ class DatabaseTaskPlugin implements Plugin
 
     public static function getResourceClass(): string
     {
-        if (static::getFilamentVersion() === 3) {
-            return Resources\DatabaseTasks\DatabaseTaskResourceV3::class;
-        }
-
-        return Resources\DatabaseTasks\DatabaseTaskResourceV4::class;
+        return match (static::getFilamentVersion()) {
+            3 => Resources\DatabaseTasks\DatabaseTaskResourceV3::class,
+            default => Resources\DatabaseTasks\DatabaseTaskResourceV4::class,
+        };
     }
 
     public static function getFilamentVersion(): int

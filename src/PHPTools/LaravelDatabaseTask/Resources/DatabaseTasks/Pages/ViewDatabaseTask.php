@@ -8,11 +8,12 @@ use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Auth;
 use PHPTools\LaravelDatabaseTask\DatabaseTaskPlugin;
+use PHPTools\LaravelDatabaseTask\Enums;
 use PHPTools\LaravelDatabaseTask\Events;
 use PHPTools\LaravelDatabaseTask\Models\DatabaseTask;
 
 /**
- * @property-read \PHPTools\LaravelDatabaseTask\Models\DatabaseTask $record
+ * @property-read DatabaseTask $record
  */
 class ViewDatabaseTask extends ViewRecord
 {
@@ -38,7 +39,7 @@ class ViewDatabaseTask extends ViewRecord
             ->visible(static fn(DatabaseTask $record): bool => $record->requestable())
             ->action(
                 static function (DatabaseTask $record) {
-                    $requested = $record->toRequested();
+                    $requested = $record->transitionTo(Enums\TaskStatus::REQUESTED);
 
                     if ($requested) {
                         Events\TaskRequested::dispatch($record, Auth::user());

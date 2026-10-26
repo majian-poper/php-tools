@@ -17,7 +17,7 @@ trait HasType
 
     abstract public function getType(): InputType;
 
-    public function excluded(bool | \Closure $condition = true): static
+    public function excluded(bool $condition = true): static
     {
         $this->isExcluded = $condition;
 
@@ -26,7 +26,7 @@ trait HasType
 
     public function isExcluded(): bool
     {
-        return $this->getType()->canBeExcluded() && (bool) $this->evaluate($this->isExcluded);
+        return $this->getType()->canBeExcluded() && $this->isExcluded;
     }
 
     public function canBeExcluded(bool | \Closure $condition = true): static

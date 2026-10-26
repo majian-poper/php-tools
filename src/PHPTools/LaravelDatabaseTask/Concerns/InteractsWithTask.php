@@ -45,7 +45,7 @@ trait InteractsWithTask
         return $previewHtml;
     }
 
-    public function validate(Contracts\InputInterface ...$inputs): bool
+    public function validate(Contracts\InputInterface ...$inputs): ?Contracts\ValidationResultInterface
     {
         return $this->handleValidate($this->filterInputs(...$inputs));
     }
@@ -60,29 +60,18 @@ trait InteractsWithTask
         return $this->handleGetBatchableInputs($this->filterInputs(...$inputs));
     }
 
-    public function mergeBatchableOutputs(Contracts\BatchableOutput ...$batchableOutputs): Contracts\OutputInterface
+    public function mergeBatchableOutputs(Contracts\OutputInterface ...$batchableOutputs): Contracts\OutputInterface
     {
-        $sortedBatchableOutputs = collect($batchableOutputs)->sortBy(
-            static fn(Contracts\BatchableOutput $output): int => $output->getBatchOrder()
-        );
+        $sortedBatchableOutputs = collect($batchableOutputs)->sortBy->getBatchOrder();
 
         return $this->handleMergeBatchableOutputs($sortedBatchableOutputs);
     }
 
     protected function filterInputs(Contracts\InputInterface ...$inputs): Collection
     {
-        if ($this instanceof Contracts\BatchableTask) {
-            $inputs = collect($inputs)
-                ->sortByDesc(
-                    static fn(Contracts\InputInterface $input): int => $input instanceof Contracts\BatchableInput
-                        ? $input?->getBatchOrder() ?? 0
-                        : 0
-                )
-                ->groupBy->getName()
-                ->map->first();
-        } else {
-            $inputs = collect($inputs)->keyBy->getName();
-        }
+        $inputs = $this instanceof Contracts\BatchableTask
+            ? collect($inputs)->sortByDesc->getBatchOrder()->groupBy->getName()->map->first()
+            : collect($inputs)->keyBy->getName();
 
         return $this->filterAndFillInputs(collect(static::getSupportInputs())->keyBy->getName(), $inputs);
     }
@@ -98,7 +87,7 @@ trait InteractsWithTask
             $input = $inputs->pull($name);
 
             if (\in_array(HasValidation::class, class_uses_recursive($supportInput), true)) {
-                if ($supportInput->isRequired() && \is_null($input?->getValue())) {
+                if ($supportInput->isRequired() && \is_null($input)) {
                     throw new \InvalidArgumentException(__('validation.required', ['attribute' => $supportInput->getLabel()]));
                 }
             }
@@ -127,7 +116,7 @@ trait InteractsWithTask
         throw new \LogicException(static::class . '::handlePreview() not implemented.');
     }
 
-    protected function handleValidate(Collection $filteredInputs): bool
+    protected function handleValidate(Collection $filteredInputs): ?Contracts\ValidationResultInterface
     {
         throw new \LogicException(static::class . '::handleValidate() not implemented.');
     }

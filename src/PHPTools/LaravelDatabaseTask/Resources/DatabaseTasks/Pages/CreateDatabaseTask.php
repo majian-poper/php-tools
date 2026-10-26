@@ -10,12 +10,14 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use PHPTools\LaravelDatabaseTask\Contracts;
 use PHPTools\LaravelDatabaseTask\DatabaseTaskPlugin;
 use PHPTools\LaravelDatabaseTask\Enums;
 use PHPTools\LaravelDatabaseTask\Facades\DatabaseTaskFacade;
-use PHPTools\LaravelDatabaseTask\Models\DatabaseTask;
-use PHPTools\LaravelDatabaseTask\Models\DatabaseTaskClass;
+use PHPTools\LaravelDatabaseTask\Helper;
+use PHPTools\LaravelDatabaseTask\Inputs;
+use PHPTools\LaravelDatabaseTask\Models;
 
 class CreateDatabaseTask extends CreateRecord
 {
@@ -33,19 +35,22 @@ class CreateDatabaseTask extends CreateRecord
 
         $state = $taskClassComponent?->getState();
 
-        if (isset($state) && \is_subclass_of($state, Contracts\TaskInterface::class)) {
+        if (filled($state) && \is_subclass_of($state, Contracts\TaskInterface::class)) {
             return (new $state)->getTitle();
         }
 
         return parent::getTitle();
     }
 
+    /**
+     * @override
+     */
     protected function fillForm(): void
     {
         $this->callHook('beforeFill');
 
-        $taskClass = DatabaseTaskFacade::resolveModel(DatabaseTaskClass::class)
-            ->newQuery()
+        /** @var Models\DatabaseTaskClass $taskClass */
+        $taskClass = DatabaseTaskFacade::taskClassModel()::query()
             ->where('md5', request()->route('task_class'))
             ->firstOrFail();
 
@@ -64,7 +69,7 @@ class CreateDatabaseTask extends CreateRecord
                                 'input_value' => null,
                                 'is_file' => false,
                                 'is_excluded' => false,
-                            ]
+                            ],
                         ]
                     )
                     ->all(),
@@ -83,27 +88,45 @@ class CreateDatabaseTask extends CreateRecord
         ];
     }
 
-    protected function handleRecordCreation(array $data): DatabaseTask
+    protected function handleRecordCreation(array $data): Models\DatabaseTask
     {
-        $inputs = $this->toInputs(Arr::pull($data, 'inputs'));
+        $task = DatabaseTaskFacade::toTask($data['task_class']);
+        $inputs = $this->transformInputs(Arr::pull($data, 'inputs'));
 
-        /** @var DatabaseTask $taskModel */
-        $taskModel = DatabaseTaskFacade::resolveModel(DatabaseTask::class, $data);
-
-        $shouldValidate = \is_subclass_of($taskModel->toTask(), Contracts\ShouldValidate::class);
-
-        $taskModel
-            ->user()->associate(Auth::user())
-            ->setAttribute('status', $shouldValidate ? Enums\TaskStatus::CREATED : Enums\TaskStatus::VALIDATED)
-            ->save();
-
-        $inputsSaved = $taskModel->saveInputs(...$inputs->all());
-
-        if (! $inputsSaved) {
-            throw new \RuntimeException('Failed to save inputs.');
+        if ($task instanceof Contracts\BatchableTask) {
+            $inputs->push(...$task->getBatchableInputs(...$inputs));
         }
 
-        $shouldValidate && Artisan::queue('task:dispatch-validate-job');
+        /** @var Models\DatabaseTask $taskModel */
+        $taskModel = DatabaseTaskFacade::taskModel()::query()->make([...$data, 'status' => Enums\TaskStatus::CREATED]);
+
+        try {
+            $taskModel->getConnection()->beginTransaction();
+
+            $taskModel->user()->associate(Auth::user())->save();
+
+            $inputModels = $inputs->map(
+                static fn(Contracts\InputInterface $input): Models\DatabaseTaskInput => Helper::toInputModel($input, $taskModel)
+            );
+
+            [$fileInputModels, $textInputModels] = $inputModels->partition(
+                static fn(Models\DatabaseTaskInput $inputModel): bool => $inputModel->toInput() instanceof Inputs\FileInput
+            );
+
+            $fileInputModels->each->save();
+
+            $textInputModels->map->getAttributes()->chunk(100)->each(
+                static fn(Collection $chunk) => $taskModel->inputs()->fillAndInsert($chunk->all())
+            );
+
+            Artisan::queue('task:dispatch-validate-job')->afterCommit();
+
+            $taskModel->getConnection()->commit();
+        } catch (\Throwable $e) {
+            $taskModel->getConnection()->rollBack();
+
+            throw $e;
+        }
 
         return $taskModel;
     }
@@ -129,22 +152,40 @@ class CreateDatabaseTask extends CreateRecord
                 function (): Htmlable {
                     $data = $this->form->getState();
 
-                    $inputs = $this->toInputs(Arr::pull($data, 'inputs'));
+                    $task = DatabaseTaskFacade::toTask($data['task_class']);
+                    $inputs = $this->transformInputs(Arr::pull($data, 'inputs'));
 
-                    /** @var DatabaseTask $taskModel */
-                    $taskModel = DatabaseTaskFacade::resolveModel(DatabaseTask::class, $data);
-
-                    return $taskModel->toTask()?->preview(...$inputs->all());
+                    return $task->preview(...$inputs);
                 }
             )
             ->modalFooterActions([]);
     }
 
-    protected function toInputs(array $inputs): Collection
+    protected function transformInputs(array $inputs): Collection
     {
-        return collect($inputs)
-            ->map(static fn(array $array) => DatabaseTaskFacade::arrayToInput($array, 0))
-            ->filter()
-            ->values();
+        return collect($inputs)->map($this->arrayToInput(...))->filter()->values();
+    }
+
+    protected function arrayToInput(array $data): ?Contracts\InputInterface
+    {
+        if (! Arr::has($data, ['input_class', 'input_value', 'is_excluded'])) {
+            return null;
+        }
+
+        /*
+        * input_value 可能是以下类型：
+        * AsNumber        => float                    e.g. 123.0
+        *  |- multiple    => int string with comma    e.g. "1,2,3"
+        * AsBoolean       => bool                     e.g. true | false
+        * AsSelect        => array<string | int>      e.g. ["foo", "bar"] | [1, 2, 3]
+        * AsDateTime      => string                   e.g. "2023-01-01 00:00:00" | "2023-01-01"
+        * AsFile          => TemporaryUploadedFile
+        */
+
+        if (blank($value = $data['input_value'])) {
+            return null;
+        }
+
+        return DatabaseTaskFacade::toInput($data['input_class'])->value($value)->excluded($data['is_excluded']);
     }
 }

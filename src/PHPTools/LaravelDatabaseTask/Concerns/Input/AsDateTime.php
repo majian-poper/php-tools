@@ -2,8 +2,10 @@
 
 namespace PHPTools\LaravelDatabaseTask\Concerns\Input;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Traits\Conditionable;
 use PHPTools\LaravelDatabaseTask\Concerns\HasValue;
+use PHPTools\LaravelDatabaseTask\Concerns\InteractsWithBatchable;
 use PHPTools\LaravelDatabaseTask\Enums\InputType;
 
 trait AsDateTime
@@ -12,7 +14,10 @@ trait AsDateTime
     use HasNaming;
     use HasType;
     use HasValidation;
-    use HasValue;
+    use HasValue {
+        getValue as protected rawGetValue;
+    }
+    use InteractsWithBatchable;
 
     protected string | \Closure $dateDisplayFormat = 'Y-m-d';
 
@@ -23,6 +28,17 @@ trait AsDateTime
     public function getType(): InputType
     {
         return InputType::DATETIME;
+    }
+
+    public function getValue(): \DateTimeInterface
+    {
+        $value = $this->rawGetValue();
+
+        return match (true) {
+            $value instanceof \DateTimeInterface => $value,
+            \is_string($value) && filled($value) => CarbonImmutable::parse($value),
+            default => throw new \RuntimeException('Unsupported value type for DateTime input'),
+        };
     }
 
     public function asDateTime(bool | \Closure $hasTime = true): static

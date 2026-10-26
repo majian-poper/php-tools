@@ -3,12 +3,12 @@
 namespace PHPTools\LaravelDatabaseTask\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use PHPTools\LaravelDatabaseTask\Contracts;
 use PHPTools\LaravelDatabaseTask\Facades\DatabaseTaskFacade;
-use PHPTools\LaravelDatabaseTask\Inputs\FileInput;
+use PHPTools\LaravelDatabaseTask\Helper;
+use PHPTools\LaravelDatabaseTask\Inputs;
 use Spatie\MediaLibrary\HasMedia;
 
 /**
@@ -18,75 +18,50 @@ use Spatie\MediaLibrary\HasMedia;
  * @property bool $is_file
  * @property bool $is_excluded
  * @property int $batch_order
+ *
+ * @property-read bool $attr_is_file
  */
 class DatabaseTaskInput extends Model implements HasMedia
 {
+    use Concerns\BelongsToTask;
     use Concerns\InteractsWithMedia;
 
     protected $casts = [
         'database_task_id' => 'int',
+        'batch_order' => 'int',
         'input_class' => 'string',
         'input_value' => 'string',
         'is_file' => 'bool',
         'is_excluded' => 'bool',
-        'batch_order' => 'int',
     ];
 
     protected $fillable = [
         'database_task_id',
+        'batch_order',
         'input_class',
         'input_value',
         'is_file',
         'is_excluded',
-        'batch_order',
     ];
 
     protected ?Contracts\InputInterface $inputInstance = null;
 
-    protected TemporaryUploadedFile | \SplFileObject | null $cachedFile = null;
-
     public static function booted(): void
     {
-        static::created(
-            static function (self $model): void {
-                if (! $model->is_file) {
-                    return;
-                }
-
-                if (! DatabaseTaskFacade::valueIsFile($model->cachedFile)) {
-                    return;
-                }
-
-                $fileAddr = $model->addMedia($model->cachedFile->getRealPath());
-
-                if ($model->cachedFile instanceof TemporaryUploadedFile) {
-                    $fileAddr->setFile(DatabaseTaskFacade::livewireUploadedFileToRemoteFile($model->cachedFile))
-                        ->setName(\pathinfo($model->cachedFile->getClientOriginalName(), \PATHINFO_FILENAME))
-                        ->setFileName(Str::uuid()->toString() . '.' . $model->cachedFile->getClientOriginalExtension());
-                } else {
-                    $fileAddr->setFileName(Str::uuid()->toString() . '.' . $model->cachedFile->getExtension());
-                }
-
-                $fileAddr->toMediaCollection();
-            }
-        );
+        static::created(static fn(self $model) => $model->saveCachedFile());
     }
 
     // --- DatabaseTask ---
 
     public static function fromInput(Contracts\InputInterface $input, ?DatabaseTask $databaseTask = null): static
     {
-        $value = ($input instanceof FileInput ? $input->getUploadedFile() : null) ?? $input->getValue();
-        $isFile = DatabaseTaskFacade::valueIsFile($value);
-        $batchOrder = $input instanceof Contracts\BatchableInput ? $input->getBatchOrder() : 0;
-
         $model = static::query()->make(
             [
+                'batch_order' => $input->getBatchOrder(),
                 'input_class' => \get_class($input),
-                'input_value' => DatabaseTaskFacade::valueToString($value),
-                'is_file' => $isFile,
+                'input_value' => (string) $input,
+                'is_file' => $input instanceof Inputs\FileInput,
                 'is_excluded' => $input->isExcluded(),
-                'batch_order' => $batchOrder,
             ]
         );
 
@@ -95,7 +70,6 @@ class DatabaseTaskInput extends Model implements HasMedia
         }
 
         $model->inputInstance = $input;
-        $model->cachedFile = $isFile ? $value : null;
 
         return $model;
     }
@@ -106,30 +80,57 @@ class DatabaseTaskInput extends Model implements HasMedia
             return $this->inputInstance;
         }
 
-        $isFile = \is_a($this->input_class, FileInput::class, true) && $this->is_file && $this->file;
+        $isFile = $this->attr_is_file && $this->file;
 
-        /** @var FileInput | Contracts\InputInterface $input */
-        $input = app($this->input_class);
+        /** @var Contracts\InputInterface | Inputs\FileInput $inputInstance */
+        $inputInstance = DatabaseTaskFacade::toInput($this->input_class)
+            ->excluded($this->is_excluded)
+            ->batchOrder($this->batch_order);
 
-        if (\method_exists($input, 'value')) {
-            $input->value($isFile ? fn() => $this->file->stream() : $this->input_value);
+        if ($isFile) {
+            $inputInstance->value(fn() => $this->file->stream())->filename($this->file->client_original_name);
+        } else {
+            $inputInstance->value($this->input_value);
         }
 
-        if (\method_exists($input, 'excluded')) {
-            $input->excluded($this->is_excluded);
-        }
-
-        if ($input instanceof Contracts\BatchableInput && \method_exists($input, 'batchOrder')) {
-            $input->batchOrder($this->batch_order);
-        }
-
-        return $this->inputInstance = $input;
+        return $this->inputInstance = $inputInstance;
     }
 
-    // --- Relationships ---
+    // --- Attributes ---
 
-    public function task(): BelongsTo
+    protected function getAttrIsFileAttribute(): bool
     {
-        return $this->belongsTo(DatabaseTaskFacade::resolveModelClass(DatabaseTask::class), 'database_task_id');
+        return \is_a($this->input_class, Inputs\FileInput::class, true) && $this->is_file;
+    }
+
+    // --- Methods ---
+
+    protected function saveCachedFile(): void
+    {
+        if (! $this->inputInstance instanceof Inputs\FileInput) {
+            return;
+        }
+
+        if (! ($this->exists && $this->attr_is_file)) {
+            return;
+        }
+
+        $file = $this->inputInstance->getUploadedFile() ?? $this->inputInstance->getValue();
+        $filename = $this->inputInstance->getFilename();
+
+        $name = \pathinfo($filename, \PATHINFO_FILENAME);
+        $extension = \pathinfo($filename, \PATHINFO_EXTENSION);
+
+        $filename = Str::isUuid($name)
+            ? $filename
+            : \sprintf('%s%s', Str::uuid()->toString(), filled($extension) ? ".{$extension}" : '');
+
+        $fileAddr = $this->addMedia($file->getRealPath());
+
+        if ($file instanceof TemporaryUploadedFile) {
+            $fileAddr->setFile(Helper::valueToRemoteFile($file));
+        }
+
+        $fileAddr->setName($name)->setFileName($filename)->toMediaCollection();
     }
 }

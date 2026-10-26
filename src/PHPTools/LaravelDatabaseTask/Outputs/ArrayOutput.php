@@ -2,27 +2,40 @@
 
 namespace PHPTools\LaravelDatabaseTask\Outputs;
 
-class ArrayOutput extends TextOutput
+use PHPTools\LaravelDatabaseTask\Concerns;
+use PHPTools\LaravelDatabaseTask\Contracts;
+
+class ArrayOutput implements Contracts\OutputInterface
 {
-    public function __construct(array $array = [])
+    use Concerns\HasValue {
+        value as protected rawSetValue;
+        getValue as protected rawGetValue;
+    }
+    use Concerns\InteractsWithBatchable;
+    use Concerns\Output\HasExpires;
+
+    public function value(mixed $array): static
     {
-        if (filled($array)) {
-            parent::__construct(\json_encode($array, flags: \JSON_UNESCAPED_UNICODE));
+        if (\is_string($array)) {
+            $array = \json_decode($array, true);
         }
+
+        if (! \is_array($array)) {
+            throw new \InvalidArgumentException('Value must be an array.');
+        }
+
+        $this->rawSetValue($array);
+
+        return $this;
     }
 
-    public function getArray(): array
+    public function getValue(): array
     {
-        $value = $this->getValue();
+        return $this->rawGetValue() ?? [];
+    }
 
-        if (\is_string($value)) {
-            $decoded = \json_decode($value, true);
-
-            if (\is_array($decoded)) {
-                return $decoded;
-            }
-        }
-
-        return [];
+    public function __toString(): string
+    {
+        return \json_encode($this->getValue());
     }
 }

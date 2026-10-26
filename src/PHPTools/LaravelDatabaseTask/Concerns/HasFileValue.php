@@ -11,12 +11,15 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 trait HasFileValue
 {
     use HasValue {
-        getValue as protected baseGetValue;
+        value as protected rawSetValue;
+        getValue as protected rawGetValue;
     }
 
-    protected ?\SplFileObject $file = null;
-
     protected bool $autoClean = true;
+
+    protected ?string $filename = null;
+
+    protected ?\SplFileObject $file = null;
 
     public function __call(string $name, array $arguments)
     {
@@ -26,7 +29,7 @@ trait HasFileValue
             return $file->{$name}(...$arguments);
         }
 
-        return null;
+        throw new \BadMethodCallException("Method {$name} called on non-existent file.");
     }
 
     public function autoClean(bool $autoClean = true): static
@@ -36,58 +39,85 @@ trait HasFileValue
         return $this;
     }
 
-    public function getValue(): ?\SplFileObject
+    public function filename(string $filename): static
     {
-        if ($this->file instanceof \SplFileObject) {
-            return $this->file;
-        }
+        $this->filename = $filename;
 
-        $value = $this->baseGetValue();
+        return $this;
+    }
 
-        return $this->file = match (true) {
-            $value instanceof \SplFileObject => $value,
-            $value instanceof TemporaryUploadedFile => $this->createTempFile($value->readStream()),
-            \is_resource($value) => $this->createTempFile($value),
-            default => null,
-        };
+    public function getFilename(): ?string
+    {
+        return $this->filename ?? $this->getValue()?->getFilename();
     }
 
     /**
-     * @return resource | null
+     * @param \Closure | \SplFileObject | TemporaryUploadedFile $value
      */
-    public function getStream()
+    public function value(mixed $value): static
     {
-        $value = $this->file ?? $this->baseGetValue();
+        $supported = match (true) {
+            $value instanceof TemporaryUploadedFile => true,
+            $value instanceof \SplFileObject && ! $value instanceof \SplTempFileObject => true,
+            $value instanceof \Closure => true,
+            default => false,
+        };
 
-        if ($value instanceof \SplFileObject) {
-            $this->file ??= $value;
+        if (! $supported) {
+            throw new \InvalidArgumentException('Unsupported file value type: ' . \get_debug_type($value));
         }
 
-        if (\is_resource($value)) {
-            $this->file = $value = $this->createTempFile($value);
-        }
-
-        return match (true) {
-            $value instanceof \SplFileObject => \fopen($value->getRealPath(), 'r'),
-            $value instanceof TemporaryUploadedFile => $value->readStream(),
+        $filename = match (true) {
+            $value instanceof TemporaryUploadedFile => $value->getClientOriginalName(),
+            $value instanceof \SplFileObject && ! $value instanceof \SplTempFileObject => $value->getFilename(),
             default => null,
         };
-    }
 
-    protected function isBlockingResource($stream = null): bool
-    {
-        if (! \is_resource($stream)) {
-            return false;
+        $this->rawSetValue($value);
+
+        if (\is_string($filename)) {
+            $this->filename($filename);
         }
 
-        $metadata = \stream_get_meta_data($stream);
-
-        return ($metadata['blocked'] ?? true) === true;
+        return $this;
     }
 
-    protected function createTempFile(mixed $stream): \SplFileObject
+    public function getValue(): ?\SplFileObject
+    {
+        return $this->file ??= $this->createTempFile();
+    }
+
+    public function getUploadedFile(): ?TemporaryUploadedFile
+    {
+        $value = $this->evaluate($this->value);
+
+        return $value instanceof TemporaryUploadedFile ? $value : null;
+    }
+
+    /**
+     * Always returns a stream resource for the original value.
+     *
+     * @return resource | null
+     */
+    public function getOriginalStream()
+    {
+        $value = $this->evaluate($this->value);
+
+        $stream = match (true) {
+            $value instanceof TemporaryUploadedFile => $value->readStream(),
+            $value instanceof \SplFileObject && ! $value instanceof \SplTempFileObject => \fopen($value->getRealPath(), 'r'),
+            \is_resource($value) => $value,
+            default => null,
+        };
+
+        return \is_resource($stream) ? $stream : null;
+    }
+
+    protected function createTempFile(): \SplFileObject
     {
         try {
+            $stream = $this->getOriginalStream();
+
             if (! $this->isBlockingResource($stream)) {
                 throw new \RuntimeException('Stream is not a blocking resource.');
             }
@@ -104,15 +134,15 @@ trait HasFileValue
                 throw new \RuntimeException('Failed to copy stream to temporary file.');
             }
 
-            return $this->createFileObject($tempFilePath);
+            return $this->createFileObject($tempFilePath, 'r+');
         } catch (\Throwable $e) {
             if (isset($tempFilePath)) {
                 \unlink($tempFilePath);
             }
 
-            throw new \RuntimeException('Failed to create temporary file from stream.', 0, $e);
+            throw new \RuntimeException('Failed to create temporary file from stream.', previous: $e);
         } finally {
-            if (\is_resource($stream)) {
+            if (isset($stream) && \is_resource($stream)) {
                 \fclose($stream);
             }
 
@@ -120,6 +150,17 @@ trait HasFileValue
                 \fclose($tempFile);
             }
         }
+    }
+
+    protected function isBlockingResource($stream = null): bool
+    {
+        if (! \is_resource($stream)) {
+            return false;
+        }
+
+        $metadata = \stream_get_meta_data($stream);
+
+        return ($metadata['blocked'] ?? true) === true;
     }
 
     protected function getTempFilePath(): string
@@ -138,7 +179,7 @@ trait HasFileValue
         return new \SplFileObject($filePath, $mode);
     }
 
-    protected function deleteTempFile(): bool
+    protected function autoCleanTempFile(): bool
     {
         if (! $this->autoClean) {
             return false;

@@ -22,14 +22,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * @template AsSelect of \PHPTools\LaravelDatabaseTask\Concerns\Input\AsSelect
  * @template AsDateTime of \PHPTools\LaravelDatabaseTask\Concerns\Input\AsDateTime
  * @template AsFile of \PHPTools\LaravelDatabaseTask\Concerns\Input\AsFile
- *
  * @template Input of InputInterface | AsBoolean | AsNumber | AsSelect | AsDateTime | AsFile
  */
 class DatabaseTaskInfolist
 {
     /**
      * @param  Infolists\Infolist | Schemas\Schema  $infolist
-     *
      * @return Infolists\Infolist | Schemas\Schema
      */
     public static function configure($infolist)
@@ -56,7 +54,7 @@ class DatabaseTaskInfolist
                 ->schema(static::outputSectionSchema())
                 ->visible(
                     static function (DatabaseTask $record): bool {
-                        return ($record->toTask()?->showOutputs() ?? false) && $record->normal_outputs->isNotEmpty();
+                        return $record->toTask()->showOutputs() && $record->normal_outputs->isNotEmpty();
                     }
                 ),
         ];
@@ -79,10 +77,10 @@ class DatabaseTaskInfolist
         return [
             Infolists\Components\TextEntry::make('title')
                 ->label(__('database-task::model.database_task.title'))
-                ->inlineLabel(),
+                ->hiddenLabel(),
             Infolists\Components\TextEntry::make('description')
                 ->label(__('database-task::model.database_task.description'))
-                ->html()
+                ->html(),
         ];
     }
 
@@ -92,7 +90,8 @@ class DatabaseTaskInfolist
             Infolists\Components\TextEntry::make('task_class')
                 ->label(__('database-task::model.database_task.task_class'))
                 ->inlineLabel()
-                ->formatStateUsing(static fn(string $state): string => (new $state)->getTitle()),
+                ->formatStateUsing(static fn(string $state): string => (new $state)->getTitle())
+                ->columnSpanFull(),
             Infolists\Components\TextEntry::make('risk')
                 ->label(__('database-task::model.database_task.risk'))
                 ->inlineLabel()
@@ -115,7 +114,8 @@ class DatabaseTaskInfolist
             Infolists\Components\TextEntry::make('schedules_at')
                 ->label(__('database-task::model.database_task.schedules_at'))
                 ->inlineLabel()
-                ->dateTime('Y-m-d H:i:s'),
+                ->dateTime('Y-m-d H:i:s')
+                ->hidden(static fn($state): bool => blank($state)),
         ];
     }
 
@@ -141,7 +141,7 @@ class DatabaseTaskInfolist
                 ),
             Schemas\Components\Group::make()
                 ->schema(static fn(DatabaseTaskInput $record): array => [static::toDownloadAction($record)])
-                ->visible(static fn(DatabaseTaskInput $record): bool => $record->is_file),
+                ->visible(static fn(DatabaseTaskInput $record): bool => $record->attr_is_file),
         ];
     }
 
@@ -156,10 +156,10 @@ class DatabaseTaskInfolist
                 ->inlineLabel()
                 ->dateTime('Y-m-d H:i:s')
                 ->color(static fn(DatabaseTaskOutput $record): string => $record->isValid() ? 'success' : 'danger')
-                ->visible(static fn(DatabaseTaskOutput $record): bool => $record->is_file && filled($record->expires_at)),
+                ->visible(static fn(DatabaseTaskOutput $record): bool => $record->attr_is_file && filled($record->expires_at)),
             Schemas\Components\Group::make()
                 ->schema(static fn(DatabaseTaskOutput $record): array => [static::toDownloadAction($record)])
-                ->visible(static fn(DatabaseTaskOutput $record): bool => $record->is_file && $record->isValid()),
+                ->visible(static fn(DatabaseTaskOutput $record): bool => $record->attr_is_file && $record->isValid()),
         ];
     }
 
@@ -167,7 +167,7 @@ class DatabaseTaskInfolist
     {
         return Action::make('download')
             ->label(__('database-task::model.database_task_file.actions.download'))
-            ->disabled(static fn(): bool => ! $record->is_file || ! isset($record->file))
+            ->disabled(static fn(): bool => ! $record->attr_is_file || ! filled($record->file))
             ->before(static fn() => Events\TaskMediaDownloading::dispatch($record, Auth::user()))
             ->action(static fn(): StreamedResponse => $record->file->toResponse(request()));
     }

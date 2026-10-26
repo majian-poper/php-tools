@@ -6,8 +6,6 @@ enum InputType: string
 {
     use Concerns\HasLabel;
 
-    case QUERY = 'query';
-
     case NUMBER = 'number';
 
     case SELECT = 'select';
